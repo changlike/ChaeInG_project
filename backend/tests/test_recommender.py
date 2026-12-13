@@ -126,6 +126,29 @@ def test_split_ingredient_text_unifies_spelling():
         assert split_ingredient_text(text) == [expected], text
 
 
+def excluded_names(keyword, names):
+    reasons = check_gates(make_product(1, [], names), profile(avoided_ingredients=keyword), [], [])
+    return [r["ingredient"] for r in reasons]
+
+
+def test_avoided_word_matches_the_label_spelling():
+    cases = {
+        "글리콜": "부틸렌글라이콜", "디올": "1,2-헥산다이올", "디메티콘": "다이메티콘", "메칠": "메틸파라벤",
+        "에칠": "에틸헥실글리세린", "리날롤": "리날룰", "히알루론산": "소듐하이알루로네이트",
+        "살리실산": "살리실릭애씨드", "티트리 오일": "티트리잎오일", "fragrance": "향료",
+        "PEG": "피이지-32", "EDTA": "다이소듐이디티에이",
+    }
+    for keyword, ingredient in cases.items():
+        assert excluded_names(keyword, ["정제수", ingredient]) == [ingredient], keyword
+
+
+def test_avoided_word_skips_different_materials_that_share_letters():
+    assert excluded_names("밀", ["약모밀추출물", "아이소아밀라우레이트", "하이드롤라이즈드밀단백질"]) == ["하이드롤라이즈드밀단백질"]
+    assert excluded_names("레몬", ["레몬그라스추출물", "레몬밤추출물", "레몬껍질오일"]) == ["레몬껍질오일"]
+    # 그 원료를 직접 적으면 걸러짐
+    assert excluded_names("레몬밤", ["레몬밤추출물"]) == ["레몬밤추출물"]
+
+
 def test_find_unmatched_keywords_reports_typos():
     names = ["정제수", "에탄올", "향료"]
     assert find_unmatched_keywords("알콜올, 향료, 알올", names) == ["알올"]

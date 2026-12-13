@@ -73,7 +73,22 @@ def load_concern_tables() -> tuple[dict, list[str]]:
 
 # 쉼표 외에 "·", "、", ";"로도 나눔. "1,2-헥산다이올"처럼 숫자 사이의 쉼표는 이름의 일부라 나누지 않음
 SEPARATORS = re.compile(r"(?<!\d),|,(?!\d)|[，、;·]")
-SPELLING_VARIANTS = {"알콜올": "알코올", "알콜": "알코올", "알코홀": "알코올"}  # 같은 성분을 다르게 적은 표기 (긴 것부터)
+# 같은 성분을 다르게 적은 표기 → 성분표의 표기 (긴 것부터)
+SPELLING_VARIANTS = {
+    "알콜올": "알코올", "알콜": "알코올", "알코홀": "알코올",
+    "디메티콘": "다이메티콘", "글리콜": "글라이콜", "디올": "다이올",
+    "메칠": "메틸", "에칠": "에틸", "리날롤": "리날룰",
+}
+# 부르는 이름과 성분표 이름이 아예 다른 것. 비교할 때만 바꾸고, 화면에는 사용자가 적은 말을 그대로 보여줌
+MATCH_TERMS = {
+    "히알루론산": "하이알루로", "히알루론": "하이알루로", "살리실산": "살리실릭애씨드",
+    "티트리오일": "티트리잎오일", "fragrance": "향료", "peg": "피이지", "edta": "이디티에이",
+}
+# 글자는 겹치지만 다른 원료라서 거르지 않는 것 (실제 성분표에서 확인한 것만)
+NOT_SAME = {
+    "밀": ("약모밀", "아밀"),            # 약모밀(어성초), 아밀라우레이트는 밀(wheat)이 아님
+    "레몬": ("레몬그라스", "레몬밤"),    # 레몬과 다른 식물
+}
 NAME_ALIASES = {"alcohol": "알코올", "ethanol": "에탄올", "에타놀": "에탄올"}
 EXTRA_SUFFIXES = ("성분", "프리", "free", "류")  # 성분명 뒤에 덧붙여 말하는 단어
 
@@ -116,7 +131,9 @@ def _matches_keyword(ingredient_name: str, keyword: str) -> bool:
         return name in ETHANOL_NAMES
     # 그 밖의 단어는 성분명에 포함되면 일치로 봄 (예: "세틸알코올", "향료").
     # 기피 성분은 놓치는 것보다 넓게 거르는 편이 안전하다고 판단. 대신 어떤 성분이 걸렸는지 항상 함께 보여줌
-    return keyword in name
+    for other in NOT_SAME.get(keyword, ()):
+        name = name.replace(other, " ")  # 다른 원료 이름 부분은 빼고 비교
+    return MATCH_TERMS.get(keyword.lower(), keyword) in name
 
 
 def find_unmatched_keywords(text: str | None, ingredient_names: list[str]) -> list[str]:
