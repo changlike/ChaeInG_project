@@ -78,6 +78,26 @@ def test_avoided_keyword_matches_substring():
     assert reasons == [{"type": REASON_AVOIDED, "ingredient": "변성알코올", "detail": "기피 성분 '알코올'"}]
 
 
+def test_avoiding_alcohol_means_ethanol_not_fatty_alcohols():
+    # "알코올 빼고" = 에탄올·변성알코올. 지방 알코올과 방부제(페녹시에탄올)는 다른 물질이라 통과
+    def gated(names, keyword):
+        return bool(check_gates(make_product(1, [], names), profile(avoided_ingredients=keyword), [], []))
+
+    for keyword in ("알코올", "알콜", "알코홀", "에탄올"):  # 저장된 프로필에 어떤 표기로 적혀도 같게 동작
+        assert gated(["정제수", "에탄올"], keyword), keyword
+        assert gated(["정제수", "변성알코올"], keyword), keyword
+        assert not gated(["정제수", "세테아릴알코올", "세틸알코올"], keyword), keyword
+        assert not gated(["정제수", "페녹시에탄올"], keyword), keyword
+
+
+def test_naming_a_specific_fatty_alcohol_excludes_only_that_ingredient():
+    with_cetyl = make_product(1, [], ["정제수", "세틸알코올"])
+    with_cetearyl = make_product(2, [], ["정제수", "세테아릴알코올"])
+    who = profile(avoided_ingredients="세틸알코올")
+    assert [r["ingredient"] for r in check_gates(with_cetyl, who, [], [])] == ["세틸알코올"]
+    assert check_gates(with_cetearyl, who, [], []) == []
+
+
 def test_split_ingredient_text_ignores_blank_and_spaces():
     assert split_ingredient_text(" 나이아신 아마이드, ,히알루론산 ") == ["나이아신아마이드", "히알루론산"]
     assert split_ingredient_text(None) == []

@@ -139,9 +139,7 @@ def run_chat(
     if not engine_profile["concerns"]:
         return {**base, "reply": NEED_CONCERN_REPLY, "needs_input": True}
 
-    # 게이트에는 같은 물질의 다른 표기까지 넣은 목록을 씀 (예: 알코올 → 에탄올도 거름)
-    gate_profile = {**engine_profile, "avoided_ingredients": engine_profile["avoided_for_gate"]}
-    result = run_recommendation(db, gate_profile, conditions["category"])
+    result = run_recommendation(db, engine_profile, conditions["category"])
     top = result["recommended"][:TOP_N]
     if top and not any(r["match_type"] == "main" for r in top):
         base["notices"].append(_no_main_notice(db, engine_profile, conditions["category"], run_recommendation))

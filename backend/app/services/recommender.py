@@ -75,17 +75,19 @@ def split_ingredient_text(text: str | None) -> list[str]:
     return [t.replace(" ", "") for t in (text or "").split(",") if t.strip()]
 
 
-# 이름은 겹치지만 다른 물질이라 같은 단어로 거르면 안 되는 경우 (키워드 → 제외할 성분명 조각)
-# 예: "에탄올"을 피하려는 사람에게 방부제 "페녹시에탄올"까지 탈락시키면 안 됨
-KEYWORD_NOT_MATCH = {"에탄올": ["페녹시에탄올"]}
+# 사용자가 "알코올 빼고"라고 할 때 뜻하는 것은 에탄올 계열임. 성분명에 "알코올"이 들어간다고 모두 거르면
+# 세틸알코올·세테아릴알코올 같은 지방 알코올(보습·제형용)이 든 제품까지 탈락하므로, 아래 단어는 에탄올 계열만 거름
+ALCOHOL_KEYWORDS = {"알코올", "알콜", "알코홀", "에탄올", "에틸알코올"}
+ETHANOL_NAMES = {"에탄올", "변성알코올", "알코올", "에틸알코올"}  # 성분명이 정확히 이 이름일 때만
 
 
 def _matches_keyword(ingredient_name: str, keyword: str) -> bool:
-    # 사용자가 적은 단어가 성분명에 포함되면 일치로 봄 (예: "알코올" → "변성알코올")
-    # 기피 성분은 놓치는 것보다 넓게 거르는 편이 안전하다고 판단. 대신 어떤 성분이 걸렸는지 항상 함께 보여줌
     name = ingredient_name.replace(" ", "")
-    for other in KEYWORD_NOT_MATCH.get(keyword, []):
-        name = name.replace(other, "")
+    if keyword in ALCOHOL_KEYWORDS:
+        # 정확히 일치해야 해서 "페녹시에탄올", "세테아릴알코올"은 걸리지 않음
+        return name in ETHANOL_NAMES
+    # 그 밖의 단어는 성분명에 포함되면 일치로 봄 (예: "세틸알코올", "향료").
+    # 기피 성분은 놓치는 것보다 넓게 거르는 편이 안전하다고 판단. 대신 어떤 성분이 걸렸는지 항상 함께 보여줌
     return keyword in name
 
 
