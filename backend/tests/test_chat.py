@@ -122,6 +122,14 @@ def test_avoiding_alcohol_also_filters_ethanol_but_not_phenoxyethanol(db_session
     assert [r["product_name"] for r in res["recommendations"]] == ["방부제제품"]
 
 
+def test_run_chat_tells_when_avoided_word_matches_nothing(db_session):
+    add_product(db_session, "A", ["홍조"], ["정제수", "에탄올"])
+    res = run_chat(db_session, "홍조, 알올 빼고", None, None, fake_llm(raw(concerns=["홍조"], avoided_ingredients=["알올"])))
+    assert any("'알올'" in n for n in res["notices"])
+    res = run_chat(db_session, "홍조, 알콜 빼고", None, None, fake_llm(raw(concerns=["홍조"], avoided_ingredients=["알콜"])))
+    assert not any("거르지 못했어요" in n for n in res["notices"])
+
+
 def test_run_chat_returns_evidence_from_tag_table(db_session):
     add_product(db_session, "진정로션", ["홍조"], ["정제수", "병풀추출물", "글리세린"], category="로션")
     res = run_chat(db_session, "홍조 로션", None, None, fake_llm(raw(concerns=["홍조"], category="로션")))

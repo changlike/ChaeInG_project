@@ -10,6 +10,7 @@
 # 이 파일의 함수들은 DB를 모름 (dict 목록을 받아 dict를 돌려줌) → DB 없이 테스트 가능
 # LLM은 여기서 아무것도 판단하지 않음. 챗봇은 이 결과를 "설명"만 함
 import csv
+import re
 from pathlib import Path
 
 from app.services.main_concerns import concern_profile, find_boundary, load_markers, load_tags
@@ -70,25 +71,57 @@ def load_concern_tables() -> tuple[dict, list[str]]:
         return {}, []
 
 
+# 쉼표 외에 "·", "、", ";"로도 나눔. "1,2-헥산다이올"처럼 숫자 사이의 쉼표는 이름의 일부라 나누지 않음
+SEPARATORS = re.compile(r"(?<!\d),|,(?!\d)|[，、;·]")
+SPELLING_VARIANTS = {"알콜올": "알코올", "알콜": "알코올", "알코홀": "알코올"}  # 같은 성분을 다르게 적은 표기 (긴 것부터)
+NAME_ALIASES = {"alcohol": "알코올", "ethanol": "에탄올", "에타놀": "에탄올"}
+EXTRA_SUFFIXES = ("성분", "프리", "free", "류")  # 성분명 뒤에 덧붙여 말하는 단어
+
+
+def unify_spelling(name: str) -> str:
+    """공백을 없애고 표기를 통일"""
+    name = name.replace(" ", "")
+    for variant, standard in SPELLING_VARIANTS.items():
+        name = name.replace(variant, standard)
+    return name
+
+
+def normalize_keyword(text: str) -> str:
+    """사용자가 적은 말 → 비교에 쓸 성분명 (예: "알콜 프리" → "알코올")"""
+    word = unify_spelling(text.strip())
+    for suffix in EXTRA_SUFFIXES:
+        word = word.removesuffix(suffix)
+    return NAME_ALIASES.get(word.lower(), word)
+
+
 def split_ingredient_text(text: str | None) -> list[str]:
-    """프로필의 자유 텍스트(콤마 구분) → 성분명 목록. 공백은 성분명 비교에 쓰지 않으므로 제거"""
-    return [t.replace(" ", "") for t in (text or "").split(",") if t.strip()]
+    """프로필·대화의 자유 텍스트 → 성분명 목록"""
+    words = []
+    for part in SEPARATORS.split(text or ""):
+        # "아크릴레이트/...크로스폴리머"처럼 "/"가 이름의 일부인 성분은 나누지 않음
+        words += [part] if "폴리머" in part else part.split("/")
+    return [k for k in map(normalize_keyword, words) if k]
 
 
 # 사용자가 "알코올 빼고"라고 할 때 뜻하는 것은 에탄올 계열임. 성분명에 "알코올"이 들어간다고 모두 거르면
 # 세틸알코올·세테아릴알코올 같은 지방 알코올(보습·제형용)이 든 제품까지 탈락하므로, 아래 단어는 에탄올 계열만 거름
-ALCOHOL_KEYWORDS = {"알코올", "알콜", "알코홀", "에탄올", "에틸알코올"}
+ALCOHOL_KEYWORDS = {"알코올", "에탄올", "에틸알코올"}  # 표기 통일을 거친 뒤의 단어
 ETHANOL_NAMES = {"에탄올", "변성알코올", "알코올", "에틸알코올"}  # 성분명이 정확히 이 이름일 때만
 
 
 def _matches_keyword(ingredient_name: str, keyword: str) -> bool:
-    name = ingredient_name.replace(" ", "")
+    name = unify_spelling(ingredient_name)
     if keyword in ALCOHOL_KEYWORDS:
         # 정확히 일치해야 해서 "페녹시에탄올", "세테아릴알코올"은 걸리지 않음
         return name in ETHANOL_NAMES
     # 그 밖의 단어는 성분명에 포함되면 일치로 봄 (예: "세틸알코올", "향료").
     # 기피 성분은 놓치는 것보다 넓게 거르는 편이 안전하다고 판단. 대신 어떤 성분이 걸렸는지 항상 함께 보여줌
     return keyword in name
+
+
+def find_unmatched_keywords(text: str | None, ingredient_names: list[str]) -> list[str]:
+    """어떤 성분에도 걸리지 않는 기피어 목록. 오타를 조용히 넘기지 않고 사용자에게 알리기 위함"""
+    return [k for k in split_ingredient_text(text) if not any(_matches_keyword(n, k) for n in ingredient_names)]
 
 
 def check_gates(

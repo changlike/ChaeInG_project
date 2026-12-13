@@ -1,5 +1,5 @@
 from app.services.recommender import (
-    recommend, check_gates, find_warnings, find_trace_warnings, split_ingredient_text,
+    recommend, check_gates, find_warnings, find_trace_warnings, split_ingredient_text, find_unmatched_keywords,
     REASON_SENSITIVE, REASON_BANNED, REASON_AVOIDED, MATCH_MAIN, MATCH_CONTAINED, MATCH_NONE,
 )
 
@@ -101,6 +101,35 @@ def test_naming_a_specific_fatty_alcohol_excludes_only_that_ingredient():
 def test_split_ingredient_text_ignores_blank_and_spaces():
     assert split_ingredient_text(" 나이아신 아마이드, ,히알루론산 ") == ["나이아신아마이드", "히알루론산"]
     assert split_ingredient_text(None) == []
+
+
+# --- 사용자가 적는 다양한 표기 ---
+
+def test_split_ingredient_text_accepts_other_separators():
+    for text in ("알코올/향료", "알코올·향료", "알코올、향료", "알코올; 향료"):
+        assert split_ingredient_text(text) == ["알코올", "향료"], text
+
+
+def test_split_ingredient_text_keeps_separators_inside_ingredient_names():
+    assert split_ingredient_text("1,2-헥산다이올") == ["1,2-헥산다이올"]
+    name = "아크릴레이트/C10-30알킬아크릴레이트크로스폴리머"
+    assert split_ingredient_text(f"향료,{name}") == ["향료", name]
+
+
+def test_split_ingredient_text_unifies_spelling():
+    cases = {
+        "알코올 성분": "알코올", "알코올류": "알코올", "알콜 프리": "알코올",
+        "alcohol": "알코올", "Alcohol free": "알코올", "에타놀": "에탄올",
+        "변성알콜": "변성알코올", "세틸알콜": "세틸알코올",
+    }
+    for text, expected in cases.items():
+        assert split_ingredient_text(text) == [expected], text
+
+
+def test_find_unmatched_keywords_reports_typos():
+    names = ["정제수", "에탄올", "향료"]
+    assert find_unmatched_keywords("알콜올, 향료, 알올", names) == ["알올"]
+    assert find_unmatched_keywords("알코올", names) == []
 
 
 # --- 3단계 경고 ---

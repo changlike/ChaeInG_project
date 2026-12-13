@@ -112,6 +112,18 @@ def _no_main_notice(db, engine_profile: dict, category: str | None, run_recommen
     return text
 
 
+def _unmatched_avoided_notices(db: Session, avoided: str) -> list[str]:
+    """기피 성분 중 저장된 어떤 성분에도 없는 말은 거르지 못했다고 알려줌 (오타일 수 있음)"""
+    from app.models.product import Ingredient
+    from app.services.recommender import find_unmatched_keywords
+
+    names = [name for (name,) in db.query(Ingredient.ingredient_name).all()]
+    if not names:
+        return []
+    return [f"'{word}'에 해당하는 성분을 찾지 못해 거르지 못했어요. 성분명을 확인해 주세요."
+            for word in find_unmatched_keywords(avoided, names)]
+
+
 def run_chat(
     db: Session,
     message: str,
@@ -139,6 +151,7 @@ def run_chat(
     if not engine_profile["concerns"]:
         return {**base, "reply": NEED_CONCERN_REPLY, "needs_input": True}
 
+    base["notices"].extend(_unmatched_avoided_notices(db, engine_profile["avoided_ingredients"]))
     result = run_recommendation(db, engine_profile, conditions["category"])
     top = result["recommended"][:TOP_N]
     if top and not any(r["match_type"] == "main" for r in top):

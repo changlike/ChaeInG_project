@@ -8,6 +8,7 @@ from typing import Callable
 
 from app.schemas.profile import ALLOWED_CONCERNS
 from app.services.llm.client import LLMUnavailable, chat_json
+from app.services.recommender import normalize_keyword, split_ingredient_text
 
 CATEGORIES = ["스킨/토너", "에센스/세럼/앰플", "로션", "크림", "미스트/오일"]
 MAX_ITEMS = 10          # 성분 목록 최대 개수 (이상한 입력이 길게 들어오는 것을 막음)
@@ -69,19 +70,13 @@ def interpret_message(message: str, previous: dict | None, llm: Callable = chat_
     return llm(SYSTEM_PROMPT, user, INTERPRETER_SCHEMA, "interpretation")
 
 
-# 사용자가 흔히 쓰는 표기 → 성분표의 표기 (기피 성분을 놓치지 않기 위함)
-NAME_VARIANTS = {"알콜": "알코올", "알코홀": "알코올"}
-
-
 def _clean_names(values) -> list[str]:
     """성분명 목록 정리: 문자열만, 공백 제거, 표기 통일, 길이·개수 제한, 중복 제거 (순서 유지)"""
     names = []
     for v in values or []:
         if not isinstance(v, str):
             continue
-        name = v.strip().replace(" ", "")
-        for variant, standard in NAME_VARIANTS.items():
-            name = name.replace(variant, standard)
+        name = normalize_keyword(v)  # 표기 통일 규칙은 엔진과 같은 것을 씀
         if name and len(name) <= MAX_NAME_LENGTH:
             names.append(name)
     return list(dict.fromkeys(names))[:MAX_ITEMS]
@@ -157,11 +152,8 @@ def merge_with_profile(conditions: dict, profile: dict | None) -> tuple[dict, di
     concerns_from = "message" if conditions["concerns"] else ("profile" if profile_concerns else "none")
     concerns = conditions["concerns"] or profile_concerns
 
-    def split(text):
-        return [t.replace(" ", "") for t in (text or "").split(",") if t.strip()]
-
-    avoided = list(dict.fromkeys(split(profile.get("avoided_ingredients")) + conditions["avoided"]))
-    preferred = list(dict.fromkeys(split(profile.get("preferred_ingredients")) + conditions["preferred"]))
+    avoided = list(dict.fromkeys(split_ingredient_text(profile.get("avoided_ingredients")) + conditions["avoided"]))
+    preferred = list(dict.fromkeys(split_ingredient_text(profile.get("preferred_ingredients")) + conditions["preferred"]))
     engine_profile = {
         "skin_type": profile.get("skin_type"),
         "is_sensitive": bool(profile.get("is_sensitive")),
