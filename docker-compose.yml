@@ -19,7 +19,8 @@ services:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_unicode_ci
     ports:
-      - "3306:3306"
+      # 바깥 포트 3307: 로컬에 설치한 MySQL(3306)과 겹치지 않게 함
+      - "3307:3306"
     volumes:
       - chaeing_mysql_data:/var/lib/mysql
     healthcheck:
